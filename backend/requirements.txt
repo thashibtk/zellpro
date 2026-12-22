@@ -1,0 +1,13 @@
+Django>=5.1,<5.2
+djangorestframework>=3.15,<3.16
+djangorestframework-simplejwt>=5.3,<5.5
+django-cors-headers>=4.4,<4.7
+celery>=5.4,<5.5
+redis>=5.0,<5.3
+psycopg[binary]>=3.2,<3.3
+Pillow>=10.4,<11.2
+cryptography>=43.0,<44.1
+requests>=2.32,<2.33
+gunicorn>=23.0,<24.0
+pytest>=8.3,<8.4
+pytest-django>=4.9,<4.10
