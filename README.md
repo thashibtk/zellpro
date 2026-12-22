@@ -42,3 +42,5 @@ cd backend && .\.venv\Scripts\pytest.exe -v
 # Frontend production build
 cd frontend && npm run build
 ```
+
+For teammate onboarding, architecture notes, and Git/PR workflow, see [CONTRIBUTING.md](CONTRIBUTING.md).
