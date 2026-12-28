@@ -80,3 +80,276 @@
     break-after: page;
   }
 }
+
+/* ---------------- Landing page: scroll reveal ----------------
+   Elements are only hidden once the ScrollAnimator script has started (html.zp-anim), so the
+   page still shows everything if JavaScript is off. */
+.zp-anim [data-reveal],
+.zp-anim [data-reveal-group] > * {
+  opacity: 0;
+  transition:
+    opacity 0.8s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.zp-anim [data-reveal="up"], .zp-anim [data-reveal-group="up"] > * { transform: translateY(48px); }
+.zp-anim [data-reveal="zoom"], .zp-anim [data-reveal-group="zoom"] > * { transform: scale(0.9); }
+.zp-anim [data-reveal="left"], .zp-anim [data-reveal-group="left"] > * { transform: translateX(-70px); }
+.zp-anim [data-reveal="right"], .zp-anim [data-reveal-group="right"] > * { transform: translateX(70px); }
+.zp-anim [data-reveal="blur"], .zp-anim [data-reveal-group="blur"] > * { transform: translateY(16px); filter: blur(14px); }
+.zp-anim [data-reveal="tilt"] { transform: perspective(1200px) rotateX(16deg) translateY(50px); transform-origin: 50% 100%; }
+.zp-anim [data-reveal-group] > *:nth-child(2) { transition-delay: 110ms; }
+.zp-anim [data-reveal-group] > *:nth-child(3) { transition-delay: 220ms; }
+.zp-anim [data-reveal-group] > *:nth-child(4) { transition-delay: 330ms; }
+.zp-anim [data-reveal-group] > *:nth-child(5) { transition-delay: 440ms; }
+.zp-anim [data-reveal-group] > *:nth-child(6) { transition-delay: 550ms; }
+.zp-anim [data-reveal-group] > *:nth-child(n + 7) { transition-delay: 660ms; }
+.zp-anim [data-reveal].is-visible,
+.zp-anim [data-reveal-group].is-visible > * { opacity: 1; transform: none; filter: none; }
+
+/* Big section headings: words rise one after another */
+.zp-anim [data-reveal-words] .word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.6em);
+  transition: opacity 0.6s ease, transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i) * 80ms);
+}
+.zp-anim [data-reveal-words].is-visible .word { opacity: 1; transform: none; }
+
+/* ---------------- Landing page: hero ---------------- */
+@keyframes zp-word-in {
+  0% { opacity: 0; transform: translateY(70%) rotateX(-60deg); filter: blur(6px); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+.zp-word { display: inline-block; animation: zp-word-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes zp-pop-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.96); }
+  100% { opacity: 1; transform: none; }
+}
+.zp-pop { animation: zp-pop-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes zp-float {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-10px) rotate(var(--r, 0deg)); }
+}
+.zp-float { animation: zp-float var(--d, 5s) ease-in-out infinite; }
+
+@keyframes zp-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.zp-shimmer {
+  background: linear-gradient(90deg, #ececec 25%, #f7f7f7 50%, #ececec 75%);
+  background-size: 200% 100%;
+  animation: zp-shimmer 1.4s linear infinite;
+}
+
+@keyframes zp-glow {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 0.85; transform: scale(1.08); }
+}
+.zp-glow { animation: zp-glow 7s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zp-anim [data-reveal], .zp-anim [data-reveal-group] > *, .zp-anim [data-reveal-words] .word { opacity: 1 !important; transform: none !important; filter: none !important; transition: none !important; }
+  .zp-word, .zp-pop, .zp-float, .zp-shimmer, .zp-glow { animation: none !important; }
+}
+
+/* =====================================================================
+   App-wide motion (dashboard, builder, login, storefront): add the class
+   "zp-motion" to a page root. Hover, press, focus, page-enter, popups.
+   ===================================================================== */
+
+/* Smooth everything interactive */
+.zp-motion button,
+.zp-motion a,
+.zp-motion [role="switch"],
+.zp-motion summary {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+/* Press: everything clickable squishes a little */
+.zp-motion button:not(:disabled):active,
+.zp-motion a:active,
+.zp-motion summary:active {
+  transform: scale(0.965);
+}
+
+/* Hover: filled buttons lift with a soft shadow */
+.zp-motion button:not(:disabled):is([class*="bg-[#"], [class*="bg-slate-9"], [class*="bg-indigo-6"], [class*="bg-emerald-6"], [class*="bg-rose-6"]):hover,
+.zp-motion a:is([class*="bg-[#"], [class*="bg-slate-9"]):hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -8px rgba(17, 17, 17, 0.35);
+}
+.zp-motion button:not(:disabled):is([class*="bg-[#"], [class*="bg-slate-9"], [class*="bg-indigo-6"], [class*="bg-emerald-6"], [class*="bg-rose-6"]):active,
+.zp-motion a:is([class*="bg-[#"], [class*="bg-slate-9"]):active {
+  transform: translateY(0) scale(0.965);
+  box-shadow: 0 2px 6px -2px rgba(17, 17, 17, 0.3);
+}
+
+/* Outline / ghost buttons get a gentle shadow */
+.zp-motion button:not(:disabled)[class*="border-stone"]:hover,
+.zp-motion a[class*="border-stone"]:hover {
+  box-shadow: 0 6px 16px -10px rgba(17, 17, 17, 0.3);
+}
+
+/* Icons inside buttons wiggle on hover */
+@keyframes zp-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  30% { transform: rotate(-10deg); }
+  60% { transform: rotate(8deg); }
+}
+.zp-motion button:not(:disabled):hover > svg:first-child,
+.zp-motion a:hover > svg:first-child {
+  animation: zp-wiggle 0.45s ease;
+}
+
+/* Cards: lift on hover */
+.zp-motion :is(.rounded-2xl, .rounded-xl, .rounded-\[28px\])[class*="border"][class*="bg-white"] {
+  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.zp-motion :is(.rounded-2xl, .rounded-\[28px\])[class*="border"][class*="bg-white"]:hover {
+  box-shadow: 0 18px 40px -24px rgba(17, 17, 17, 0.28);
+  border-color: rgb(214 211 209);
+}
+
+/* Sidebar links slide a little */
+.zp-motion aside nav a:hover,
+.zp-motion aside nav button:hover {
+  transform: translateX(3px);
+}
+
+/* Table rows */
+.zp-motion tbody tr { transition: background-color 0.15s ease; }
+
+/* Form fields: soft focus glow */
+.zp-motion :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not(.bg-transparent), select, textarea) {
+  transition: border-color 0.2s ease, box-shadow 0.25s ease, background-color 0.2s ease;
+}
+.zp-motion :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not(.bg-transparent), select, textarea):focus {
+  box-shadow: 0 0 0 4px rgba(4, 206, 120, 0.16);
+}
+
+/* Toggle knob bounce */
+.zp-motion [role="switch"] > span { transition: left 0.28s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* Page enter: content slides up, its sections follow one by one */
+@keyframes zp-page-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.zp-page { animation: zp-page-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.zp-page > * > * { animation: zp-page-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.zp-page > * > *:nth-child(2) { animation-delay: 60ms; }
+.zp-page > * > *:nth-child(3) { animation-delay: 120ms; }
+.zp-page > * > *:nth-child(4) { animation-delay: 180ms; }
+.zp-page > * > *:nth-child(5) { animation-delay: 240ms; }
+.zp-page > * > *:nth-child(n + 6) { animation-delay: 300ms; }
+
+/* Popups: backdrop fades, panel pops */
+@keyframes zp-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes zp-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes zp-drop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes zp-slide-in-right { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.zp-motion .fixed.inset-0 { animation: zp-fade-in 0.2s ease both; }
+.zp-motion .fixed.inset-0 > :is(div, form) { animation: zp-pop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.zp-motion .fixed.inset-0.justify-end > div { animation-name: zp-slide-in-right; }
+.zp-motion .absolute.shadow-2xl { animation: zp-drop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: top right; }
+
+/* Click burst (see ClickRipple.tsx) */
+@keyframes zp-ripple {
+  from { transform: translate(-50%, -50%) scale(0); opacity: 0.55; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+.zp-ripple {
+  position: fixed;
+  z-index: 9999;
+  width: 90px;
+  height: 90px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(4, 206, 120, 0.35) 0%, rgba(4, 206, 120, 0.12) 45%, transparent 70%);
+  border: 1.5px solid rgba(4, 206, 120, 0.45);
+  animation: zp-ripple 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zp-motion *, .zp-page, .zp-page * { animation: none !important; transition: none !important; }
+  .zp-motion button:active, .zp-motion a:active { transform: none !important; }
+  .zp-ripple { display: none; }
+}
+
+/* ---------------- Storefront theme engine ---------------- */
+.sf-root :is(h1, h2, h3),
+.sf-root .sf-heading {
+  font-family: var(--sf-heading, inherit);
+}
+@keyframes sf-slide-in {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+.sf-slide-in > * { animation: sf-slide-in 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.sf-slide-in > *:nth-child(2) { animation-delay: 0.12s; }
+.sf-slide-in > *:nth-child(3) { animation-delay: 0.24s; }
+
+/* Sections fade up as they scroll into view on the storefront */
+@supports (animation-timeline: view()) {
+  .sf-root main > [data-section-id] > * {
+    animation: sf-slide-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+/* Visual editor preview: outline the section under the mouse */
+.zp-previewing .zp-preview-section[data-zp-selected] [data-zp-field] { cursor: text; border-radius: 4px; transition: outline-color .15s; outline: 1px dashed transparent; outline-offset: 4px; }
+.zp-previewing .zp-preview-section[data-zp-selected] [data-zp-field]:hover { outline-color: rgba(79, 70, 229, 0.7); }
+.zp-previewing [data-zp-field][contenteditable] { outline: 2px solid #4f46e5 !important; outline-offset: 4px; background: rgba(79, 70, 229, 0.08); cursor: text; }
+.sf-footer-muted { color: var(--sf-footer-muted, #64748b); }
+.zp-preview-section { position: relative; cursor: pointer; }
+.zp-preview-section[data-zp-selected]::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid #4f46e5;
+  border-radius: 6px;
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.15);
+  pointer-events: none;
+  z-index: 20;
+}
+.zp-preview-section[data-zp-selected]::before {
+  content: attr(data-zp-label);
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 21;
+  padding: 3px 8px;
+  border-radius: 6px 0 6px 0;
+  background: #4f46e5;
+  color: #fff;
+  font: 600 11px/1.4 system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+}
+.zp-preview-section:hover::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid #5b5bd6;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-slide-in > *, .sf-root main > [data-section-id] > * { animation: none !important; }
+}

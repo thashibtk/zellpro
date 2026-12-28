@@ -358,7 +358,7 @@ export default function AdminOverviewPage() {
                 <ArrowUpRight className="h-4 w-4 text-slate-400" />
               </Link>
 
-              <Link href="/admin/settings#couriers" className="flex items-center justify-between py-3 hover:text-[#059669]">
+              <Link href="/admin/settings/couriers" className="flex items-center justify-between py-3 hover:text-[#059669]">
                 <div>
                   <p className="font-semibold text-[#162338]">Courier Engine</p>
                   <p className="text-slate-500">
@@ -372,12 +372,20 @@ export default function AdminOverviewPage() {
                 />
               </Link>
 
-              <Link href="/admin/settings#whatsapp" className="flex items-center justify-between py-3 hover:text-[#059669]">
+              <Link href="/admin/settings/whatsapp" className="flex items-center justify-between py-3 hover:text-[#059669]">
                 <div>
                   <p className="font-semibold text-[#162338]">WhatsApp Business (BYO)</p>
                   <p className="text-slate-500">{waEnabled ? "Cloud API active" : "Not connected yet"}</p>
                 </div>
                 <span className={`h-2 w-2 rounded-full ${waEnabled ? "bg-[#04CE78]" : "bg-stone-300"}`} />
+              </Link>
+
+              <Link href="/admin/settings/domains" className="flex items-center justify-between py-3 hover:text-[#059669]">
+                <div>
+                  <p className="font-semibold text-[#162338]">Custom Domain</p>
+                  <p className="text-slate-500">{store?.custom_domain || "Use your own web address"}</p>
+                </div>
+                <ArrowUpRight className="h-4 w-4 text-slate-400" />
               </Link>
             </div>
           </div>

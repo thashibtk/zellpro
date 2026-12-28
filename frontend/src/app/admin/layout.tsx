@@ -8,16 +8,17 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  CreditCard,
   ExternalLink,
-  Eye,
+  Globe,
+  HelpCircle,
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   ShoppingBag,
-  Truck,
 } from "lucide-react";
 import {
-  AnimatedBellIcon,
   AnimatedBrushIcon,
   AnimatedPackageIcon,
   AnimatedSettingsGearIcon,
@@ -26,8 +27,12 @@ import {
   AnimatedWhatsAppIcon,
 } from "@/components/AnimatedIcons";
 import { ZellproLockup, ZellproMark } from "@/components/ZellproBrand";
+import { ClickRipple } from "@/components/ui/ClickRipple";
+import { CommandPalette, type PaletteLink } from "@/components/admin/CommandPalette";
+import { NotificationBell, type NotificationBellHandle } from "@/components/admin/NotificationBell";
+import { ShortcutsHelp, isMacPlatform, useAdminShortcuts } from "@/components/admin/Shortcuts";
 import { apiFetch, clearAuthSession, getAccessToken } from "@/lib/api";
-import type { ActivityNotification, MerchantSubscription, Order, Store } from "@/types/zellpro";
+import type { MerchantSubscription, Store } from "@/types/zellpro";
 
 interface NavItem {
   href: string;
@@ -59,20 +64,30 @@ const NAV: NavItem[] = [
   },
   {
     href: "/admin/builder",
-    label: "Site Builder",
+    label: "Design",
     renderIcon: (active) => (
       <AnimatedBrushIcon className={`h-4 w-4 ${active ? "text-[#04CE78]" : "text-slate-400"}`} />
     ),
   },
   {
-    href: "/admin/settings#couriers",
-    label: "Couriers",
-    renderIcon: () => <AnimatedTruckIcon className="h-4 w-4 text-slate-400" />,
+    href: "/admin/settings/payments",
+    label: "Payments",
+    renderIcon: (active) => <CreditCard className={`h-4 w-4 ${active ? "text-[#04CE78]" : "text-slate-400"}`} />,
   },
   {
-    href: "/admin/settings#whatsapp",
+    href: "/admin/settings/couriers",
+    label: "Couriers",
+    renderIcon: (active) => <AnimatedTruckIcon className={`h-4 w-4 ${active ? "text-[#04CE78]" : "text-slate-400"}`} />,
+  },
+  {
+    href: "/admin/settings/whatsapp",
     label: "WhatsApp",
-    renderIcon: () => <AnimatedWhatsAppIcon className="h-4 w-4 text-slate-400" />,
+    renderIcon: (active) => <AnimatedWhatsAppIcon className={`h-4 w-4 ${active ? "text-[#04CE78]" : "text-slate-400"}`} />,
+  },
+  {
+    href: "/admin/settings/domains",
+    label: "Domains",
+    renderIcon: (active) => <Globe className={`h-4 w-4 ${active ? "text-[#04CE78]" : "text-slate-400"}`} />,
   },
   {
     href: "/admin/settings",
@@ -83,42 +98,61 @@ const NAV: NavItem[] = [
   },
 ];
 
-function formatRelativeTime(iso: string): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (diffSec < 60) return "Just now";
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+type SiteStatus = { tone: "live" | "warning" | "offline"; label: string; detail: string };
+
+/** Whether shoppers can see the site and place orders, in words the merchant understands. */
+function getSiteStatus(store: Store | null, sub: MerchantSubscription | null): SiteStatus {
+  if (store && store.is_active === false) {
+    return { tone: "offline", label: "Your site is offline", detail: "Shoppers cannot open your store. Contact support." };
+  }
+  if (sub && !sub.is_currently_active) {
+    return {
+      tone: "warning",
+      label: "Live, but your plan has expired",
+      detail: "Shoppers can still order, but you can't manage orders or products until you renew.",
+    };
+  }
+  return { tone: "live", label: "Your site is live and accepting orders", detail: "Shoppers can browse and order." };
 }
+
+const STATUS_DOT: Record<SiteStatus["tone"], string> = {
+  live: "bg-[#04CE78]",
+  warning: "bg-amber-400",
+  offline: "bg-rose-500",
+};
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [store, setStore] = useState<Store | null>(null);
   const [sub, setSub] = useState<MerchantSubscription | null>(null);
-  const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
-  const [bellOpen, setBellOpen] = useState(false);
-  const [allRead, setAllRead] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [productsExpanded, setProductsExpanded] = useState(true);
   const [copied, setCopied] = useState(false);
   const [ready, setReady] = useState(false);
-  const bellRef = useRef<HTMLDivElement | null>(null);
+  const bellRef = useRef<NotificationBellHandle | null>(null);
 
   const isPrintRoute = pathname.startsWith("/admin/orders/print");
 
-  useEffect(() => {
-    function handleOutsideClick(e: MouseEvent) {
-      if (bellRef.current && !bellRef.current.contains(e.target as Node)) {
-        setBellOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleOutsideClick);
-    return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, []);
+  function visitSite() {
+    if (store) window.open(`/sites/${store.slug}`, "_blank", "noopener");
+  }
+
+  useAdminShortcuts({
+    openSearch: () => {
+      setHelpOpen(false);
+      setSearchOpen(true);
+    },
+    toggleHelp: () => {
+      setSearchOpen(false);
+      setHelpOpen((v) => !v);
+    },
+    toggleNotifications: () => bellRef.current?.toggle(),
+    visitSite,
+    disabled: isPrintRoute || !ready,
+  });
 
   useEffect(() => {
     const token = getAccessToken();
@@ -128,18 +162,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     }
     Promise.all([
       apiFetch<Store>("/api/v1/store/", { auth: true }),
-      apiFetch<Order[]>("/api/v1/orders/", { auth: true }).catch(() => []),
       apiFetch<MerchantSubscription>("/api/v1/billing/subscription/", { auth: true }).catch(() => null),
-      apiFetch<ActivityNotification[]>("/api/v1/notifications/feed/", { auth: true }).catch(() => []),
     ])
-      .then(([s, orders, subscription, feed]) => {
+      .then(([s, subscription]) => {
         setStore(s);
         setSub(subscription);
-        setNotifications(feed);
-        const unreadStored =
-          typeof window !== "undefined" ? localStorage.getItem("zellpro_notif_read") === "1" : false;
-        setAllRead(unreadStored);
-        setPendingCount(orders.filter((o) => !o.awb_number && o.status !== "cancelled").length);
         setReady(true);
       })
       .catch(() => {
@@ -173,10 +200,41 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setTimeout(() => setCopied(false), 1800);
   }
 
-  const currentNav = NAV.find((n) => n.href === pathname)?.label || "Studio";
+  const activeNavHref =
+    NAV.filter((n) => n.href !== "/admin" && !n.href.includes("#"))
+      .filter((n) => pathname === n.href || pathname.startsWith(`${n.href}/`))
+      .sort((a, b) => b.href.length - a.href.length)[0]?.href || "";
+  const currentNav =
+    pathname === "/admin" ? "Overview" : NAV.find((n) => n.href === activeNavHref)?.label || "Studio";
+  const siteStatus = getSiteStatus(store, sub);
+  const modKey = isMacPlatform() ? "⌘" : "Ctrl";
+  const paletteLinks: PaletteLink[] = [
+    { label: "Overview", href: "/admin", hint: "Dashboard, revenue" },
+    { label: "Orders", href: "/admin/orders", hint: "All orders, shipping, AWB" },
+    { label: "Products", href: "/admin/products", hint: "Catalog, stock, add product" },
+    { label: "Categories", href: "/admin/categories", hint: "Collections" },
+    { label: "Design", href: "/admin/builder", hint: "Builder, theme, templates" },
+    { label: "Design › Basic Info", href: "/admin/builder/basic", hint: "Logo, business name, GST" },
+    { label: "Design › Branding", href: "/admin/builder/branding", hint: "Colours, font, buttons" },
+    { label: "Design › Announcements", href: "/admin/builder/announcements", hint: "Announcement bar messages" },
+    { label: "Design › Visual editor", href: "/admin/builder/editor", hint: "Homepage sections, photos, themes" },
+    { label: "Design › Pages", href: "/admin/builder/pages", hint: "About, contact, shipping, refund, privacy, terms" },
+    { label: "Design › Navigation Menu", href: "/admin/builder/navigation", hint: "Header and footer links" },
+    { label: "Design › Favicon & SEO", href: "/admin/builder/seo", hint: "Tab icon, Google title" },
+    { label: "Design › Product Page", href: "/admin/builder/product-page", hint: "Stock details, discount badge" },
+    { label: "Design › Address & Contact", href: "/admin/builder/contact", hint: "Address, email, phone" },
+    { label: "Design › Social Links", href: "/admin/builder/social", hint: "Instagram, Facebook, WhatsApp" },
+    { label: "Payment methods", href: "/admin/settings/payments", hint: "COD, Razorpay, Cashfree, UPI, refunds" },
+    { label: "Couriers", href: "/admin/settings/couriers", hint: "Shiprocket, Delhivery, DTDC" },
+    { label: "WhatsApp", href: "/admin/settings/whatsapp", hint: "Order alerts" },
+    { label: "Domains", href: "/admin/settings/domains", hint: "Custom domain, CNAME / DNS setup" },
+    { label: "Billing & Setup", href: "/admin/settings", hint: "Plan, store details, pickup address" },
+    ...(store ? [{ label: "Visit your live site", href: `/sites/${store.slug}`, hint: storeHost, external: true }] : []),
+  ];
 
   return (
-    <div className="flex min-h-screen bg-[#F7F7F4] text-[#162338]">
+    <div className="zp-motion flex min-h-screen bg-[#F7F7F4] text-[#162338]">
+      <ClickRipple />
       {/* Deep Boomspace Navy Sidebar */}
       <aside
         className={`no-print sticky top-0 flex h-screen flex-col border-r border-slate-800 bg-[#131E30] text-white transition-all duration-200 ${
@@ -212,6 +270,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 </Link>
               </div>
             </div>
+            <p className="mt-2 flex items-start gap-1.5 px-1 text-[11px] leading-snug text-slate-300" title={siteStatus.detail}>
+              <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${STATUS_DOT[siteStatus.tone]}`} />
+              {siteStatus.label}
+            </p>
           </div>
         )}
 
@@ -224,11 +286,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           )}
           <nav className="space-y-1">
             {NAV.map((item) => {
-              const baseHref = item.href.split("#")[0];
-              const active =
-                item.href === "/admin"
-                  ? pathname === "/admin"
-                  : !item.href.includes("#") && pathname === baseHref;
+              // Highlight the most specific nav item that matches the current page (sub-pages included).
+              const active = item.href === "/admin" ? pathname === "/admin" : item.href === activeNavHref;
 
               if (item.href === "/admin/products" && !collapsed) {
                 const isProductsSection =
@@ -308,6 +367,19 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         {/* Footer Controls */}
         <div className="border-t border-white/10 p-3 space-y-1">
+          {store && (
+            <button
+              type="button"
+              onClick={visitSite}
+              title="Visit site (V)"
+              className={`mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 py-2 text-xs font-semibold text-white transition hover:bg-[#04CE78] hover:text-[#131E30] ${
+                collapsed ? "px-0" : "px-3"
+              }`}
+            >
+              <ExternalLink className="h-4 w-4 shrink-0" />
+              {!collapsed && <span>Visit site</span>}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCollapsed((v) => !v)}
@@ -341,9 +413,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               <Link
                 href={`/sites/${store.slug}`}
                 target="_blank"
+                title={`${siteStatus.label}. ${siteStatus.detail}`}
                 className="hidden items-center gap-1.5 rounded-md border border-stone-200 bg-[#FAFAF8] px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-[#04CE78] sm:inline-flex"
               >
-                <span className="h-2 w-2 rounded-full bg-[#04CE78]" />
+                <span className={`h-2 w-2 rounded-full ${STATUS_DOT[siteStatus.tone]}`} />
                 <span className="font-mono text-[11px]">{storeHost}</span>
                 <ExternalLink className="h-3 w-3 text-slate-400" />
               </Link>
@@ -351,6 +424,33 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
 
           <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="hidden w-64 items-center gap-2 rounded-lg border border-stone-200 bg-[#FAFAF8] px-3 py-1.5 text-xs text-slate-400 transition hover:border-[#04CE78] md:flex"
+              title={`Search (${modKey}+K)`}
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="flex-1 text-left">Search orders, products…</span>
+              <kbd className="rounded border border-stone-200 bg-white px-1.5 text-[10px] text-slate-500">{modKey} K</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="rounded-lg border border-stone-200 bg-white p-2 text-[#162338] md:hidden"
+              aria-label="Search"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setHelpOpen(true)}
+              className="hidden rounded-lg border border-stone-200 bg-white p-2 text-[#162338] transition hover:border-[#04CE78] sm:inline-flex"
+              title="Keyboard shortcuts (?)"
+              aria-label="Keyboard shortcuts"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
             {store && (
               <button
                 type="button"
@@ -362,103 +462,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </button>
             )}
 
-            <div ref={bellRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setBellOpen((v) => !v)}
-                className="group relative rounded-lg border border-stone-200 bg-white p-2 text-[#162338] transition hover:border-[#04CE78]"
-                title="Notifications"
-              >
-                <AnimatedBellIcon className="h-4 w-4" active={!allRead && (pendingCount > 0 || notifications.length > 0)} />
-                {!allRead && (pendingCount > 0 || notifications.length > 0) && (
-                  <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">
-                    {pendingCount > 0 ? pendingCount : notifications.length}
-                  </span>
-                )}
-              </button>
-
-              {bellOpen && (
-                <div className="absolute right-0 z-40 mt-2 w-[360px] overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-2xl sm:w-[410px]">
-                  <div className="flex items-center justify-between border-b border-stone-100 px-5 py-3.5">
-                    <span className="text-sm font-extrabold text-[#162338]">Notifications</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAllRead(true);
-                        if (typeof window !== "undefined") {
-                          localStorage.setItem("zellpro_notif_read", "1");
-                        }
-                      }}
-                      className="text-xs font-medium text-slate-400 hover:text-[#162338]"
-                    >
-                      {allRead ? "All caught up" : "Mark all read"}
-                    </button>
-                  </div>
-
-                  <div className="px-5 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Today
-                  </div>
-
-                  <div className="max-h-[400px] divide-y divide-stone-100 overflow-y-auto">
-                    {notifications.map((item) => (
-                      <Link
-                        key={item.id}
-                        href={item.href}
-                        onClick={() => setBellOpen(false)}
-                        className="flex items-center justify-between gap-3 px-5 py-3.5 transition hover:bg-[#FAFAF8]"
-                      >
-                        <div className="flex items-start gap-3">
-                          <span
-                            className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                              item.type === "view"
-                                ? "bg-indigo-50 text-indigo-600"
-                                : item.type === "shipping"
-                                  ? "bg-emerald-50 text-emerald-600"
-                                  : "bg-amber-50 text-amber-600"
-                            }`}
-                          >
-                            {item.type === "view" ? (
-                              <Eye className="h-4 w-4" />
-                            ) : item.type === "shipping" ? (
-                              <Truck className="h-4 w-4" />
-                            ) : (
-                              <ShoppingBag className="h-4 w-4" />
-                            )}
-                          </span>
-
-                          <div className="min-w-0 text-xs leading-snug">
-                            <p className="text-slate-600">
-                              {item.title}{" "}
-                              <span className="font-bold text-[#162338]">{item.highlight}</span>
-                            </p>
-                            {item.subtitle && (
-                              <p className="mt-0.5 text-[11px] text-slate-400">{item.subtitle}</p>
-                            )}
-                            <p className="mt-1 text-[11px] text-slate-400">
-                              {formatRelativeTime(item.timestamp)}
-                            </p>
-                          </div>
-                        </div>
-
-                        {item.image_url && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={item.image_url}
-                            alt=""
-                            className="h-11 w-11 shrink-0 rounded-lg border border-stone-200 bg-[#F4F3EF] object-cover"
-                          />
-                        )}
-                      </Link>
-                    ))}
-                    {notifications.length === 0 && (
-                      <div className="px-5 py-10 text-center text-xs text-slate-400">
-                        All caught up — no recent notifications yet.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+            {store && <NotificationBell ref={bellRef} storeSlug={store.slug} />}
 
             <Link
               href="/admin/settings"
@@ -470,8 +474,20 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </header>
 
-        <main className="flex-1 px-6 py-7 lg:px-8">{children}</main>
+        <main className="flex-1 px-6 py-7 lg:px-8">
+          {/* Re-mounts on every page change so each page slides in */}
+          {pathname.startsWith("/admin/builder/editor") ? (
+            children // full-screen editor: no slide-in (it would shift the overlay)
+          ) : (
+            <div key={pathname} className="zp-page">
+              {children}
+            </div>
+          )}
+        </main>
       </div>
+
+      <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} pages={paletteLinks} />
+      <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 }

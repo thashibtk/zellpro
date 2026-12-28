@@ -2,19 +2,19 @@ import uuid
 import requests
 from django.conf import settings
 from django.utils import timezone
-from apps.shipping.services.base import BaseCourierProvider
+from apps.shipping.services.base import BaseCourierProvider, CourierError
 
 
 class DTDCCourierProvider(BaseCourierProvider):
     provider_slug = "dtdc"
     display_name = "DTDC"
+    required_credential_keys = ("customer_code", "api_key")
 
     def __init__(self, credentials: dict | None = None, config_settings: dict | None = None):
         super().__init__(credentials, config_settings)
         self.customer_code = self.credentials.get("customer_code", "")
         self.api_key = self.credentials.get("api_key", "")
         self.service_type = self.config_settings.get("service_type", "B2C PRIORITY")
-        self.sandbox = getattr(settings, "DTDC_SANDBOX_MODE", True) or not (self.customer_code and self.api_key)
 
     def book_consignment(self, order) -> dict:
         store = order.store
@@ -35,6 +35,19 @@ class DTDCCourierProvider(BaseCourierProvider):
                 "raw": {"sandbox": True, "provider": "dtdc", "awb": awb},
             }
 
+        missing = [
+            label
+            for label, val in (
+                ("pickup address", store.pickup_address),
+                ("pickup pincode", store.pickup_pincode),
+                ("pickup city", store.pickup_city),
+                ("pickup state", store.pickup_state),
+            )
+            if not (val or "").strip()
+        ]
+        if missing:
+            raise CourierError(f"Add your {', '.join(missing)} in Settings before booking with DTDC.")
+
         is_cod = order.payment_method == "COD"
         payload = {
             "consignments": [
@@ -52,11 +65,11 @@ class DTDCCourierProvider(BaseCourierProvider):
                     "customer_reference_number": order.order_number,
                     "origin_details": {
                         "name": store.name,
-                        "phone": store.support_phone or "9999999999",
-                        "address_line_1": store.pickup_address or "Store Warehouse",
-                        "pincode": store.pickup_pincode or "110001",
-                        "city": store.pickup_city or "Delhi",
-                        "state": store.pickup_state or "Delhi",
+                        "phone": store.support_phone,
+                        "address_line_1": store.pickup_address,
+                        "pincode": store.pickup_pincode,
+                        "city": store.pickup_city,
+                        "state": store.pickup_state,
                     },
                     "destination_details": {
                         "name": order.customer_name,
@@ -82,7 +95,7 @@ class DTDCCourierProvider(BaseCourierProvider):
         if isinstance(data.get("data"), list) and data["data"]:
             awb = data["data"][0].get("reference_number", "") or data["data"][0].get("awb_number", "")
         if not awb:
-            raise RuntimeError(f"DTDC did not return an AWB number: {data}")
+            raise CourierError(f"DTDC did not return an AWB number: {data}"[:400])
 
         return {
             "awb_number": awb,

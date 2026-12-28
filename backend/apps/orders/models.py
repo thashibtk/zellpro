@@ -12,6 +12,16 @@ class Order(models.Model):
         (PAYMENT_PREPAID, "Prepaid"),
     ]
 
+    # payment_status values
+    PAY_PENDING = "pending"  # legacy / manual
+    PAY_COD_PENDING = "cod_pending"  # COD: collect on delivery
+    PAY_AWAITING = "awaiting_payment"  # online/UPI order created, customer has not paid yet
+    PAY_VERIFYING = "verification_pending"  # UPI & Notify: customer sent a UTR, seller must check
+    PAY_PAID = "paid"
+    PAY_FAILED = "failed"
+    PAY_PARTIALLY_REFUNDED = "partially_refunded"
+    PAY_REFUNDED = "refunded"
+
     STATUS_PENDING = "pending"
     STATUS_CONFIRMED = "confirmed"
     STATUS_PACKED = "packed"
@@ -44,7 +54,12 @@ class Order(models.Model):
     shipping_pincode = models.CharField(max_length=12)
 
     payment_method = models.CharField(max_length=16, choices=PAYMENT_CHOICES, default=PAYMENT_COD)
-    payment_status = models.CharField(max_length=20, default="pending")  # pending / paid / cod_pending
+    payment_status = models.CharField(max_length=20, default="pending")  # see PAY_* above
+    # Which seller gateway collected the money: "", razorpay, cashfree, upi_manual
+    payment_gateway = models.CharField(max_length=20, blank=True)
+    # Convenience fee for the chosen online/UPI method (included in total_amount)
+    payment_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    amount_refunded = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     cod_verified = models.BooleanField(default=False)
 
     status = models.CharField(max_length=24, choices=STATUS_CHOICES, default=STATUS_CONFIRMED)

@@ -176,6 +176,12 @@ function BulkPrintInner() {
                     <span>Shipping + COD Fee:</span>
                     <span>₹{(Number(order.shipping_fee) + Number(order.cod_fee)).toFixed(2)}</span>
                   </div>
+                  {Number(order.payment_fee || 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Payment Charge:</span>
+                      <span>₹{order.payment_fee}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between border-t border-black pt-1 text-sm font-bold">
                     <span>Total ({order.payment_method}):</span>
                     <span>₹{order.total_amount}</span>

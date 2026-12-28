@@ -26,6 +26,7 @@ INSTALLED_APPS = [
     "apps.catalog",
     "apps.orders",
     "apps.shipping",
+    "apps.payments",
     "apps.notifications",
 ]
 
@@ -139,10 +140,22 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.shipping.tasks.sync_active_shipments_task",
         "schedule": 1800.0,  # Every 30 minutes
     },
+    "expire-unpaid-orders": {
+        "task": "apps.payments.tasks.expire_unpaid_orders_task",
+        "schedule": 900.0,  # Every 15 minutes
+    },
 }
+
+# Public HTTPS base URL of this API (e.g. https://api.zellpro.in). Used to build the payment
+# webhook URLs sellers paste into Razorpay/Cashfree. Falls back to the incoming request's host.
+PUBLIC_API_BASE_URL = os.environ.get("PUBLIC_API_BASE_URL", "")
 
 # Zellpro SaaS Settings
 ZELLPRO_ROOT_DOMAIN = os.environ.get("ZELLPRO_ROOT_DOMAIN", "zellpro.in")
+# Custom domains: sellers point a CNAME at this host (blank = the store's own <slug>.<root domain> address).
+CUSTOM_DOMAIN_CNAME_TARGET = os.environ.get("CUSTOM_DOMAIN_CNAME_TARGET", "")
+# Public IPv4 of the storefront server, for root domains (mybrand.com) that can't use a CNAME. Blank = ask for www.
+CUSTOM_DOMAIN_A_RECORD = os.environ.get("CUSTOM_DOMAIN_A_RECORD", "")
 ENCRYPTION_KEY = os.environ.get("ENCRYPTION_KEY", "")
 
 # Cashfree Subscriptions
@@ -151,8 +164,15 @@ CASHFREE_APP_ID = os.environ.get("CASHFREE_APP_ID", "")
 CASHFREE_SECRET_KEY = os.environ.get("CASHFREE_SECRET_KEY", "")
 CASHFREE_WEBHOOK_SECRET = os.environ.get("CASHFREE_WEBHOOK_SECRET", "")
 
-# DTDC Settings
-DTDC_SANDBOX_MODE = os.environ.get("DTDC_SANDBOX_MODE", "True").lower() in ("1", "true", "yes")
+# Courier settings (Shiprocket, Delhivery, DTDC)
+# A courier books real shipments as soon as the merchant has saved its credentials.
+# Set COURIER_SANDBOX_MODE=True to force fake test AWBs for every store (e.g. on staging).
+# DTDC_SANDBOX_MODE is the old name of this switch and is still honoured if set.
+COURIER_SANDBOX_MODE = os.environ.get(
+    "COURIER_SANDBOX_MODE", os.environ.get("DTDC_SANDBOX_MODE", "False")
+).lower() in ("1", "true", "yes")
+
+# DTDC endpoints
 DTDC_API_BASE_URL = os.environ.get(
     "DTDC_API_BASE_URL",
     "https://app.shipsy.in/api/customer/integration/consignment/softdata",

@@ -16,6 +16,11 @@ def resolve_store_from_host_or_slug(host: str = "", slug: str = ""):
     store = Store.objects.filter(custom_domain=clean_host, is_active=True).first()
     if store:
         return store
+    from apps.tenants.domains import host_variants
+
+    store = Store.objects.filter(custom_domain__in=host_variants(clean_host), is_active=True).first()
+    if store:
+        return store
 
     # Check subdomain of ZELLPRO_ROOT_DOMAIN or localhost (e.g. mystore.zellpro.in / mystore.localhost)
     root_domain = getattr(settings, "ZELLPRO_ROOT_DOMAIN", "zellpro.in").lower()

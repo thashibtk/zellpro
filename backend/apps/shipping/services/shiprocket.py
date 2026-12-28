@@ -1,21 +1,20 @@
 import uuid
 import requests
-from django.conf import settings
 from django.utils import timezone
-from apps.shipping.services.base import BaseCourierProvider
+from apps.shipping.services.base import BaseCourierProvider, CourierError
 
 
 class ShiprocketCourierProvider(BaseCourierProvider):
     provider_slug = "shiprocket"
     display_name = "Shiprocket"
     BASE_URL = "https://apiv2.shiprocket.in/v1/external"
+    required_credential_keys = ("email", "password")
 
     def __init__(self, credentials: dict | None = None, config_settings: dict | None = None):
         super().__init__(credentials, config_settings)
         self.email = self.credentials.get("email", "")
         self.password = self.credentials.get("password", "")
         self.pickup_location = self.config_settings.get("pickup_location", "Primary")
-        self.sandbox = getattr(settings, "DTDC_SANDBOX_MODE", True) or not (self.email and self.password)
 
     def _authenticate(self) -> str:
         resp = requests.post(
@@ -24,7 +23,10 @@ class ShiprocketCourierProvider(BaseCourierProvider):
             timeout=15,
         )
         resp.raise_for_status()
-        return resp.json()["token"]
+        token = resp.json().get("token")
+        if not token:
+            raise CourierError("Shiprocket login failed: check the API email and password in Settings.")
+        return token
 
     def book_consignment(self, order) -> dict:
         store = order.store
@@ -82,6 +84,9 @@ class ShiprocketCourierProvider(BaseCourierProvider):
         data = resp.json()
 
         shipment_id = data.get("shipment_id")
+        if not shipment_id:
+            reason = data.get("message") or data.get("errors") or data
+            raise CourierError(f"Shiprocket did not create the shipment: {reason}"[:400])
         awb = data.get("awb_code", "")
         courier_name = data.get("courier_name", "Shiprocket")
         if shipment_id and not awb:
@@ -91,13 +96,16 @@ class ShiprocketCourierProvider(BaseCourierProvider):
                 headers=headers,
                 timeout=20,
             )
-            if awb_resp.ok:
-                awb_data = awb_resp.json().get("response", {}).get("data", {})
-                awb = awb_data.get("awb_code", "")
-                courier_name = awb_data.get("courier_name", courier_name)
-
-        if not awb:
-            awb = f"SR-ORD-{shipment_id or order.id}"
+            awb_resp.raise_for_status()
+            awb_json = awb_resp.json()
+            awb_data = (awb_json.get("response") or {}).get("data") or {}
+            awb = awb_data.get("awb_code", "")
+            courier_name = awb_data.get("courier_name", courier_name)
+            if not awb:
+                reason = awb_json.get("message") or awb_json
+                raise CourierError(
+                    f"Shiprocket created shipment {shipment_id} but could not assign a courier/AWB: {reason}"[:400]
+                )
 
         return {
             "awb_number": awb,

@@ -17,7 +17,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import type { Order } from "@/types/zellpro";
+import { describeBookingResponse } from "@/lib/courier";
+import { paymentBadge } from "@/lib/payments";
+import { OrderPaymentPanel } from "@/components/admin/OrderPaymentPanel";
+import type { CourierBookingResponse, Order } from "@/types/zellpro";
 
 function formatPlacedDate(iso: string): string {
   const dt = new Date(iso);
@@ -113,13 +116,13 @@ export default function AdminOrderDetailPage() {
     setBusy(true);
     setNotice("");
     try {
-      await apiFetch("/api/v1/shipping/book/", {
+      const res = await apiFetch<CourierBookingResponse>("/api/v1/shipping/book/", {
         method: "POST",
         auth: true,
         body: JSON.stringify({ order_ids: [order.id], provider: provider || undefined }),
       });
       await loadOrder();
-      setNotice("Courier AWB generated and WhatsApp tracking alert queued.");
+      setNotice(describeBookingResponse(res));
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Failed to generate AWB");
     } finally {
@@ -164,7 +167,6 @@ export default function AdminOrderDetailPage() {
     setShippingModalOpen(false);
   }
 
-  const isPaid = order.payment_status === "paid";
   const fullAddress = `${order.shipping_address}, ${order.shipping_city}, ${order.shipping_state}, ${order.shipping_pincode}, India`;
 
   return (
@@ -208,16 +210,8 @@ export default function AdminOrderDetailPage() {
               >
                 {order.status === "pending" ? "Unconfirmed" : order.status.replace(/_/g, " ")}
               </span>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  isPaid
-                    ? "bg-emerald-50 text-emerald-700"
-                    : order.payment_method === "COD"
-                      ? "bg-amber-50 text-amber-800"
-                      : "bg-sky-50 text-sky-700"
-                }`}
-              >
-                {isPaid ? "Paid" : order.payment_method === "COD" ? "COD Pending" : "Unpaid"}
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${paymentBadge(order).className}`}>
+                {paymentBadge(order).label}
               </span>
             </div>
           </div>
@@ -441,21 +435,7 @@ export default function AdminOrderDetailPage() {
           </section>
 
           {/* Payment */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-6">
-            <h2 className="text-sm font-bold text-[#162338]">Payment</h2>
-            <div className="mt-4 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Method</span>
-                <span className="font-semibold text-[#162338]">
-                  {order.payment_method === "COD" ? "Cash on Delivery (COD)" : "Prepaid Online"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Shipping option</span>
-                <span className="font-semibold text-[#162338]">Home Delivery</span>
-              </div>
-            </div>
-          </section>
+          <OrderPaymentPanel order={order} onOrderChange={setOrder} onNotice={setNotice} />
 
           {/* Items */}
           <section className="rounded-2xl border border-stone-200 bg-white p-6">
@@ -508,6 +488,12 @@ export default function AdminOrderDetailPage() {
                 <div className="flex justify-between text-slate-500">
                   <span>COD Fee</span>
                   <span className="font-mono">₹{order.cod_fee}</span>
+                </div>
+              )}
+              {Number(order.payment_fee || 0) > 0 && (
+                <div className="flex justify-between text-slate-500">
+                  <span>Payment Charge</span>
+                  <span className="font-mono">₹{order.payment_fee}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-stone-200 pt-2 text-sm font-extrabold text-[#162338]">

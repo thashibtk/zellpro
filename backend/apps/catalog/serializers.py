@@ -114,3 +114,33 @@ class ProductSerializer(serializers.ModelSerializer):
             for v in variants_data:
                 ProductVariant.objects.create(product=instance, **v)
         return instance
+
+
+class PublicProductSerializer(ProductSerializer):
+    """What shoppers may see: no sales counts, views, weights or tax codes (and no extra queries)."""
+
+    class Meta(ProductSerializer.Meta):
+        fields = [
+            "id",
+            "category",
+            "category_name",
+            "title",
+            "slug",
+            "description",
+            "base_price",
+            "compare_at_price",
+            "stock_qty",
+            "gst_rate",
+            "features",
+            "specifications",
+            "variants",
+            "images",
+        ]
+
+
+class PublicCategorySerializer(CategorySerializer):
+    class Meta(CategorySerializer.Meta):
+        fields = ["id", "name", "slug", "subtitle", "image_url", "products_count"]
+
+    def get_products_count(self, obj):
+        return obj.products.filter(is_active=True).count()

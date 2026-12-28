@@ -14,6 +14,7 @@ User = get_user_model()
 
 class StoreSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
+    favicon_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Store
@@ -25,6 +26,8 @@ class StoreSerializer(serializers.ModelSerializer):
             "custom_domain",
             "logo",
             "logo_url",
+            "favicon",
+            "favicon_url",
             "support_phone",
             "support_email",
             "pickup_address",
@@ -39,7 +42,14 @@ class StoreSerializer(serializers.ModelSerializer):
             "is_active",
             "created_at",
         ]
-        read_only_fields = ["id", "slug", "created_at"]
+        # custom_domain changes only through the Domains endpoints, which validate it.
+        read_only_fields = ["id", "slug", "custom_domain", "created_at"]
+
+    def get_favicon_url(self, obj):
+        if not obj.favicon:
+            return None
+        request = self.context.get("request")
+        return request.build_absolute_uri(obj.favicon.url) if request else obj.favicon.url
 
     def get_logo_url(self, obj):
         if not obj.logo:

@@ -3,24 +3,57 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Check } from "lucide-react";
-import { ZellproLockup, ZellproLogoFull } from "@/components/ZellproBrand";
+import { ArrowLeft, Check, ChevronRight, Eye, EyeOff } from "lucide-react";
+import { ZellproLockup } from "@/components/ZellproBrand";
+import { HeroStoreDemo } from "@/components/landing/HeroAnimation";
+import { ClickRipple } from "@/components/ui/ClickRipple";
 import { apiFetch, saveAuthSession } from "@/lib/api";
+
+const FEATURES = [
+  "Your own store on yourname.zellpro.in",
+  "Product, collection & policy pages",
+  "COD, Razorpay, Cashfree & UPI payments",
+  "Shiprocket, Delhivery & DTDC booking",
+  "WhatsApp order updates for customers",
+  "Shipping labels & GST invoices",
+];
+
+/** Store name → subdomain the same way the server does (letters, digits, hyphens). */
+function toSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9\s-]/g, "")
+    .trim()
+    .replace(/[\s-]+/g, "-")
+    .slice(0, 40);
+}
+
+const inputCls =
+  "mt-1.5 w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-sm text-[#111] placeholder:text-slate-400 focus:border-[#111] focus:outline-none focus:ring-4 focus:ring-black/5";
 
 function AuthFormInner() {
   const router = useRouter();
   const params = useSearchParams();
-  const [mode, setMode] = useState<"login" | "signup">(
-    params.get("mode") === "signup" ? "signup" : "login"
-  );
+  const [mode, setMode] = useState<"login" | "signup">(params.get("mode") === "signup" ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
   const [storeName, setStoreName] = useState("");
   const [storeSlug, setStoreSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
   const [supportPhone, setSupportPhone] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const effectiveSlug = slugEdited ? storeSlug : toSlug(storeName);
+
+  function switchMode(next: "login" | "signup") {
+    setMode(next);
+    setError("");
+    router.replace(next === "signup" ? "/auth?mode=signup" : "/auth", { scroll: false });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,193 +61,185 @@ function AuthFormInner() {
     setLoading(true);
     try {
       if (mode === "signup") {
-        const res = await apiFetch<{ tokens: { access: string; refresh: string }; store: unknown }>(
-          "/api/v1/auth/signup/",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              email,
-              password,
-              full_name: fullName,
-              store_name: storeName,
-              store_slug: storeSlug || undefined,
-              support_phone: supportPhone,
-            }),
-          }
-        );
+        const res = await apiFetch<{ tokens: { access: string; refresh: string }; store: unknown }>("/api/v1/auth/signup/", {
+          method: "POST",
+          body: JSON.stringify({
+            email,
+            password,
+            full_name: fullName,
+            store_name: storeName,
+            store_slug: effectiveSlug || undefined,
+            support_phone: supportPhone,
+          }),
+        });
         saveAuthSession(res);
       } else {
-        const res = await apiFetch<{ tokens: { access: string; refresh: string }; store: unknown }>(
-          "/api/v1/auth/login/",
-          {
-            method: "POST",
-            body: JSON.stringify({ email, password }),
-          }
-        );
+        const res = await apiFetch<{ tokens: { access: string; refresh: string }; store: unknown }>("/api/v1/auth/login/", {
+          method: "POST",
+          body: JSON.stringify({ email, password }),
+        });
         saveAuthSession(res);
       }
       router.push("/admin");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed");
+      setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
-  return (
-    <div className="grid min-h-screen lg:grid-cols-12">
-      {/* Left Brand Column */}
-      <div className="hidden flex-col justify-between bg-[#131E30] p-10 text-white lg:col-span-5 lg:flex">
-        <Link href="/" className="inline-flex">
-          <ZellproLockup dark />
-        </Link>
+  const signup = mode === "signup";
 
-        <div className="max-w-sm space-y-5">
-          <h2 className="text-3xl font-extrabold leading-tight">
-            One workspace for your storefront, couriers, and WhatsApp.
-          </h2>
-          <ul className="space-y-3 text-sm text-slate-300">
-            {[
-              "Custom subdomain & visual theme editor",
-              "Shiprocket, Delhivery & DTDC auto-AWB",
-              "BYO Meta WhatsApp Business notifications",
-              "Zero-storage bulk 4×6 & A4 printing",
-            ].map((item) => (
-              <li key={item} className="flex items-center gap-2.5">
-                <Check className="h-4 w-4 shrink-0 text-[#04CE78]" />
-                <span>{item}</span>
-              </li>
-            ))}
-          </ul>
+  return (
+    <div className="zp-motion grid min-h-screen bg-[#F4F4F4] text-[#111] lg:grid-cols-2">
+      <ClickRipple />
+      {/* Form */}
+      <div className="flex flex-col px-5 py-6 sm:px-10">
+        <div className="flex items-center justify-between">
+          <Link href="/" aria-label="Zellpro home">
+            <ZellproLockup />
+          </Link>
+          <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-[#111]">
+            <ArrowLeft className="h-4 w-4" /> Back to site
+          </Link>
         </div>
 
-        <p className="text-xs text-slate-400">Zellpro by Boomspace • Cashfree Powered Subscriptions</p>
-      </div>
-
-      {/* Right Form Column */}
-      <div className="flex items-center justify-center bg-[#FAFAF8] px-6 py-12 lg:col-span-7">
-        <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8 shadow-xs">
-          <div className="mb-6 flex items-center justify-between lg:hidden">
-            <ZellproLogoFull className="h-12 w-auto" />
-          </div>
-
-          <Link href="/" className="text-xs font-semibold text-slate-500 hover:text-[#162338]">
-            ← Back to Zellpro
-          </Link>
-          <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-[#162338]">
-            {mode === "signup" ? "Launch your Zellpro store" : "Sign in to Merchant Studio"}
+        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
+          <h1 className="text-4xl font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl">
+            {signup ? (
+              <>
+                Start your store
+                <br />
+                <span className="bg-gradient-to-r from-[#04CE78] via-[#0EA5A0] to-[#5B5BD6] bg-clip-text text-transparent">in minutes.</span>
+              </>
+            ) : (
+              <>Welcome back.</>
+            )}
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            {mode === "signup"
-              ? "14-day free trial included. No credit card required to start."
-              : "Manage catalog, orders, couriers, and storefront design."}
+          <p className="mt-3 text-[15px] text-slate-600">
+            {signup ? "14-day free trial. No card needed to start." : "Log in to manage your products, orders and store design."}
           </p>
 
-          <div className="mt-5 grid grid-cols-2 rounded-lg border border-stone-200 bg-[#F7F7F4] p-1 text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => setMode("login")}
-              className={`rounded-md py-2 transition ${
-                mode === "login" ? "bg-[#162338] text-white" : "text-slate-600"
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("signup")}
-              className={`rounded-md py-2 transition ${
-                mode === "signup" ? "bg-[#162338] text-white" : "text-slate-600"
-              }`}
-            >
-              Create Store
-            </button>
+          <div className="mt-7 grid grid-cols-2 rounded-full bg-white p-1 text-sm font-semibold shadow-sm ring-1 ring-black/5">
+            {(["login", "signup"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => switchMode(m)}
+                className={`rounded-full py-2.5 transition ${mode === m ? "bg-[#111] text-white" : "text-slate-500 hover:text-[#111]"}`}
+              >
+                {m === "login" ? "Log in" : "Create store"}
+              </button>
+            ))}
           </div>
 
-          {error && (
-            <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700">
-              {error}
-            </div>
-          )}
+          {error && <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            {mode === "signup" && (
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {signup && (
               <>
-                <div>
-                  <label className="block text-xs font-semibold text-[#162338]">Your Name</label>
-                  <input
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-[#04CE78] focus:outline-none"
-                    placeholder="Aarav Mehta"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#162338]">Store Name</label>
-                  <input
-                    required
-                    value={storeName}
-                    onChange={(e) => setStoreName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-[#04CE78] focus:outline-none"
-                    placeholder="Aura Crafts"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#162338]">Subdomain</label>
+                <label className="block text-sm font-semibold">
+                  Your name
+                  <input required autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputCls} placeholder="Aarav Mehta" />
+                </label>
+                <label className="block text-sm font-semibold">
+                  Store name
+                  <input required value={storeName} onChange={(e) => setStoreName(e.target.value)} className={inputCls} placeholder="Aura Crafts" />
+                </label>
+                <label className="block text-sm font-semibold">
+                  Store address
+                  <div className="mt-1.5 flex items-stretch overflow-hidden rounded-xl border border-stone-300 bg-white focus-within:border-[#111] focus-within:ring-4 focus-within:ring-black/5">
                     <input
-                      value={storeSlug}
-                      onChange={(e) => setStoreSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
-                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 font-mono text-xs focus:border-[#04CE78] focus:outline-none"
+                      value={effectiveSlug}
+                      onChange={(e) => {
+                        setSlugEdited(true);
+                        setStoreSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40));
+                      }}
+                      className="min-w-0 flex-1 px-4 py-3 font-mono text-sm focus:outline-none"
                       placeholder="auracrafts"
+                      aria-describedby="slug-help"
                     />
+                    <span className="flex items-center border-l border-stone-200 bg-stone-50 px-3 font-mono text-xs text-slate-500">.zellpro.in</span>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-[#162338]">Phone</label>
-                    <input
-                      value={supportPhone}
-                      onChange={(e) => setSupportPhone(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-[#04CE78] focus:outline-none"
-                      placeholder="9876543210"
-                    />
-                  </div>
-                </div>
+                  <span id="slug-help" className="mt-1 block text-xs font-normal text-slate-500">
+                    Letters, numbers and hyphens. You can connect your own domain later.
+                  </span>
+                </label>
+                <label className="block text-sm font-semibold">
+                  WhatsApp / phone
+                  <input type="tel" autoComplete="tel" value={supportPhone} onChange={(e) => setSupportPhone(e.target.value)} className={inputCls} placeholder="9876543210" />
+                </label>
               </>
             )}
 
-            <div>
-              <label className="block text-xs font-semibold text-[#162338]">Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-[#04CE78] focus:outline-none"
-                placeholder="founder@yourstore.in"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-[#162338]">Password</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-[#04CE78] focus:outline-none"
-                placeholder="••••••••"
-              />
-            </div>
+            <label className="block text-sm font-semibold">
+              Email
+              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="you@yourstore.in" />
+            </label>
+            <label className="block text-sm font-semibold">
+              Password
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  autoComplete={signup ? "new-password" : "current-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${inputCls} pr-12`}
+                  placeholder={signup ? "At least 6 characters" : "Your password"}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 mt-[3px] -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-[#111]"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </label>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-lg bg-[#04CE78] py-2.5 text-sm font-bold text-[#0F241B] transition hover:bg-[#03b86b] disabled:opacity-50"
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full bg-[#111] py-3.5 text-sm font-bold text-white transition hover:bg-black disabled:opacity-60"
             >
-              {loading ? "Please wait..." : mode === "signup" ? "Create Store & Start Trial" : "Sign In"}
+              {loading ? "Please wait…" : signup ? "Create store & start free trial" : "Log in"}
+              {!loading && <ChevronRight className="h-4 w-4" />}
             </button>
           </form>
+
+          <p className="mt-6 text-center text-sm text-slate-500">
+            {signup ? "Already have a store? " : "New to Zellpro? "}
+            <button type="button" onClick={() => switchMode(signup ? "login" : "signup")} className="font-semibold text-[#111] underline-offset-4 hover:underline">
+              {signup ? "Log in" : "Create your store"}
+            </button>
+          </p>
+        </div>
+
+        <p className="text-center text-xs text-slate-400">© {new Date().getFullYear()} Zellpro by Boomspace</p>
+      </div>
+
+      {/* Showcase */}
+      <div className="relative hidden overflow-hidden p-4 lg:block">
+        <div className="flex h-full flex-col justify-between rounded-[32px] bg-[#B9BCF3] p-10 xl:p-14">
+          <div className="max-w-md">
+            <p className="text-sm font-semibold text-[#3F3FA8]">Everything you need to sell online</p>
+            <ul className="mt-5 grid gap-2.5">
+              {FEATURES.map((f) => (
+                <li key={f} className="flex items-center gap-2.5 text-[15px] font-medium text-[#111]">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white">
+                    <Check className="h-3 w-3 text-[#04A863]" />
+                  </span>
+                  {f}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="mt-12 origin-bottom scale-[0.82] px-10 pb-6 xl:scale-90">
+            <HeroStoreDemo />
+          </div>
         </div>
       </div>
     </div>
@@ -223,7 +248,7 @@ function AuthFormInner() {
 
 export default function AuthPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#FAFAF8]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#F4F4F4]" />}>
       <AuthFormInner />
     </Suspense>
   );

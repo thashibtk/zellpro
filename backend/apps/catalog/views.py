@@ -7,7 +7,13 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.catalog.models import Category, Product, ProductImage
-from apps.catalog.serializers import CategorySerializer, ProductImageSerializer, ProductSerializer
+from apps.catalog.serializers import (
+    CategorySerializer,
+    ProductImageSerializer,
+    ProductSerializer,
+    PublicCategorySerializer,
+    PublicProductSerializer,
+)
 from apps.tenants.middleware import resolve_store_from_host_or_slug
 from apps.tenants.permissions import HasActiveSubscription, HasStoreMembership
 
@@ -171,8 +177,27 @@ class PublicStorefrontProductListView(APIView):
         )
         if not store:
             return Response({"detail": "Store not found."}, status=status.HTTP_404_NOT_FOUND)
-        products = Product.objects.filter(store=store, is_active=True).prefetch_related("variants", "images")
-        return Response(ProductSerializer(products, many=True, context={"request": request}).data)
+        products = Product.objects.filter(store=store, is_active=True).select_related("category").prefetch_related("variants", "images")
+        return Response(PublicProductSerializer(products, many=True, context={"request": request}).data)
+
+
+class PublicStorefrontCategoryListView(APIView):
+    """Categories that have at least one active product, for storefront menus and category pages."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        store = (
+            resolve_store_from_host_or_slug(
+                host=request.GET.get("host", "") or request.headers.get("X-Store-Host", ""),
+                slug=request.GET.get("slug", ""),
+            )
+            or getattr(request, "tenant", None)
+        )
+        if not store:
+            return Response({"detail": "Store not found."}, status=status.HTTP_404_NOT_FOUND)
+        cats = Category.objects.filter(store=store, products__is_active=True).distinct()
+        return Response(PublicCategorySerializer(cats, many=True, context={"request": request}).data)
 
 
 class PublicStorefrontProductViewTrack(APIView):
