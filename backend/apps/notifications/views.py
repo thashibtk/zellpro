@@ -144,7 +144,7 @@ class MerchantActivityFeedView(APIView):
                 "subtitle": f"from {o.customer_name} • {o.shipping_city}",
                 "timestamp": o.created_at.isoformat(),
                 "image_url": thumb,
-                "href": "/admin/orders",
+                "href": f"/admin/orders/{o.id}",
             })
 
             if hasattr(o, "shipment") and o.shipment:
@@ -158,6 +158,21 @@ class MerchantActivityFeedView(APIView):
                     "image_url": thumb,
                     "href": "/admin/orders",
                 })
+
+        # 1b. UPI payments the seller must verify
+        to_verify = Order.objects.filter(store=store, payment_status=Order.PAY_VERIFYING).prefetch_related("payments")[:10]
+        for o in to_verify:
+            pay = o.payments.filter(provider="upi_manual").order_by("-created_at").first()
+            feed.append({
+                "id": f"upi-{o.id}-{pay.id if pay else 0}",
+                "type": "order",
+                "title": f"Verify UPI payment for {o.order_number}",
+                "highlight": f"₹{o.total_amount}",
+                "subtitle": f"UTR {pay.utr if pay else '-'} • from {o.customer_name}",
+                "timestamp": (pay.updated_at if pay else o.updated_at).isoformat(),
+                "image_url": None,
+                "href": f"/admin/orders/{o.id}",
+            })
 
         # 2. Product view milestones
         viewed_products = (

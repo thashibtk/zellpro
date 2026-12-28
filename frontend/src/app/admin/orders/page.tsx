@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, ChevronLeft, ChevronRight, Printer, RefreshCw, Search, Truck, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import type { Order } from "@/types/zellpro";
+import { describeBookingResponse } from "@/lib/courier";
+import { paymentBadge } from "@/lib/payments";
+
+const PAID_STATES = ["paid", "partially_refunded", "refunded"];
+import type { CourierBookingResponse, Order } from "@/types/zellpro";
 
 type FilterTab = "all" | "unconfirmed" | "unshipped" | "shipped" | "unpaid" | "cancelled";
 type DateRangeFilter = "all" | "today" | "last7" | "this_month" | "custom";
@@ -78,7 +82,7 @@ export default function AdminOrdersPage() {
         (o) => !o.awb_number && !["cancelled", "delivered", "rto"].includes(o.status)
       ).length,
       shipped: orders.filter((o) => ["shipped", "out_for_delivery", "delivered"].includes(o.status)).length,
-      unpaid: orders.filter((o) => o.payment_status !== "paid" && o.status !== "cancelled").length,
+      unpaid: orders.filter((o) => !PAID_STATES.includes(o.payment_status) && o.status !== "cancelled").length,
       cancelled: orders.filter((o) => o.status === "cancelled" || o.status === "rto").length,
     };
   }, [orders]);
@@ -104,7 +108,7 @@ export default function AdminOrdersPage() {
       if (activeTab === "shipped" && !["shipped", "out_for_delivery", "delivered"].includes(o.status)) {
         return false;
       }
-      if (activeTab === "unpaid" && (o.payment_status === "paid" || o.status === "cancelled")) {
+      if (activeTab === "unpaid" && (PAID_STATES.includes(o.payment_status) || o.status === "cancelled")) {
         return false;
       }
       if (activeTab === "cancelled" && o.status !== "cancelled" && o.status !== "rto") {
@@ -161,7 +165,7 @@ export default function AdminOrdersPage() {
     setBusy(true);
     setNotice("");
     try {
-      const res = await apiFetch<{ booked_count: number }>("/api/v1/shipping/book/", {
+      const res = await apiFetch<CourierBookingResponse>("/api/v1/shipping/book/", {
         method: "POST",
         auth: true,
         body: JSON.stringify({
@@ -169,7 +173,7 @@ export default function AdminOrdersPage() {
           provider: providerOverride || courierProvider || undefined,
         }),
       });
-      setNotice(`Generated courier AWB tracking codes for ${res.booked_count} order(s) and queued WhatsApp alerts.`);
+      setNotice(describeBookingResponse(res));
       await loadOrders();
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Failed to book shipment");
@@ -391,7 +395,7 @@ export default function AdminOrdersPage() {
             <tbody className="divide-y divide-stone-100">
               {paginatedOrders.map((o) => {
                 const itemsCount = o.items.reduce((sum, item) => sum + item.quantity, 0);
-                const isPaid = o.payment_status === "paid";
+                const badge = paymentBadge(o);
 
                 return (
                   <tr
@@ -429,16 +433,8 @@ export default function AdminOrdersPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3.5">
-                      <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          isPaid
-                            ? "bg-emerald-50 text-emerald-700"
-                            : o.payment_method === "COD"
-                              ? "bg-amber-50 text-amber-800"
-                              : "bg-sky-50 text-sky-700"
-                        }`}
-                      >
-                        {isPaid ? "Paid" : o.payment_method === "COD" ? "COD Pending" : "Unpaid"}
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}>
+                        {badge.label}
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-slate-500">{formatOrderDate(o.created_at)}</td>

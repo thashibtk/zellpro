@@ -23,7 +23,7 @@ class Category(models.Model):
         ordering = ["name"]
 
     def save(self, *args, **kwargs):
-        if self.image and hasattr(self.image, "file") and not str(self.image.name).endswith(".webp"):
+        if self.image and not getattr(self.image, "_committed", True) and not str(self.image.name).endswith(".webp"):
             self.image = optimize_image_to_webp(self.image, max_width=1200)
         super().save(*args, **kwargs)
 
@@ -83,6 +83,6 @@ class ProductImage(models.Model):
         ordering = ["sort_order", "id"]
 
     def save(self, *args, **kwargs):
-        if self.image and hasattr(self.image, "file") and not str(self.image.name).endswith(".webp"):
+        if self.image and not getattr(self.image, "_committed", True) and not str(self.image.name).endswith(".webp"):
             self.image = optimize_image_to_webp(self.image, max_width=1600)
         super().save(*args, **kwargs)

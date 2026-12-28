@@ -5,8 +5,6 @@ from rest_framework.views import APIView
 from apps.notifications.tasks import send_whatsapp_event_task
 from apps.orders.models import Order
 from apps.orders.serializers import OrderSerializer, PublicCheckoutSerializer
-from apps.shipping.models import CourierConfig
-from apps.shipping.tasks import book_shipment_task
 from apps.tenants.middleware import resolve_store_from_host_or_slug
 from apps.tenants.permissions import HasActiveSubscription, HasStoreMembership
 from apps.tenants.serializers import StoreSerializer
@@ -57,9 +55,18 @@ class MerchantOrderDetailView(APIView):
             order.status = new_status
         if "cod_verified" in request.data:
             order.cod_verified = bool(request.data["cod_verified"])
+        confirm_now = False
         if request.data.get("payment_status") in ("pending", "paid", "cod_pending"):
             order.payment_status = request.data["payment_status"]
+            # Seller manually marked an awaiting online/UPI order as paid: confirm it.
+            if order.payment_status == Order.PAY_PAID and order.status == Order.STATUS_PENDING and not new_status:
+                order.status = Order.STATUS_CONFIRMED
+                confirm_now = True
         order.save()
+        if confirm_now:
+            from apps.payments.logic import fulfil_confirmed_order
+
+            fulfil_confirmed_order(order)
 
         # Optional manual courier / tracking ID update
         courier_name = request.data.get("courier_name")
@@ -130,25 +137,32 @@ class PublicStorefrontCheckoutView(APIView):
         if not store:
             return Response({"detail": "Store not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        from apps.payments.logic import fulfil_confirmed_order, start_payment
+        from apps.payments.models import PaymentMethodConfig
+        from apps.payments.services.base import PaymentGatewayError
+
         serializer = PublicCheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         order = serializer.create_order_for_store(store)
 
-        # Trigger async WhatsApp confirmation & optional default courier auto-AWB
-        send_whatsapp_event_task.delay(order.id, "order_confirmed")
-        auto_courier = (
-            CourierConfig.objects.filter(
-                store=store, is_enabled=True, is_default=True, auto_book_on_confirm=True
-            ).first()
-            or CourierConfig.objects.filter(
-                store=store, is_enabled=True, auto_book_on_confirm=True
-            ).first()
-        )
-        if auto_courier:
-            book_shipment_task.delay(order.id, auto_courier.provider)
+        payment_payload = None
+        if order.payment_method == Order.PAYMENT_COD:
+            # COD orders are confirmed straight away: WhatsApp + optional courier auto-book.
+            fulfil_confirmed_order(order)
+        else:
+            # Online/UPI: nothing is confirmed until the payment succeeds.
+            cfg = PaymentMethodConfig.objects.get(store=store, provider=order.payment_gateway)
+            try:
+                payment_payload = start_payment(
+                    order, cfg, request=request, return_url=str(request.data.get("return_url") or "")[:500]
+                )
+            except PaymentGatewayError as exc:
+                payment_payload = {"provider": order.payment_gateway, "error": str(exc)}
 
         order.refresh_from_db()
-        return Response(OrderSerializer(order).data, status=status.HTTP_201_CREATED)
+        data = OrderSerializer(order, context={"request": request}).data
+        data["payment"] = payment_payload
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class PublicOrderTrackView(APIView):

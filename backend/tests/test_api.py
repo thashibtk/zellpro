@@ -15,6 +15,8 @@ def _make_test_png():
 @pytest.mark.django_db
 def test_end_to_end_merchant_storefront_multi_courier_whatsapp_and_bulk_print(settings, tmp_path):
     settings.MEDIA_ROOT = tmp_path / "media"
+    # Credentials below are fake: force test mode so no real courier API is called.
+    settings.COURIER_SANDBOX_MODE = True
     client = APIClient()
 
     # 1. Merchant signup creates store + trial subscription
@@ -142,7 +144,7 @@ def test_end_to_end_merchant_storefront_multi_courier_whatsapp_and_bulk_print(se
             "shipping_city": "Bengaluru",
             "shipping_state": "Karnataka",
             "shipping_pincode": "560038",
-            "payment_method": "PREPAID",
+            "payment_method": "COD",
             "items": [{"product_id": product_id, "quantity": 1}],
         },
         format="json",

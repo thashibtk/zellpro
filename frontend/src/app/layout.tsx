@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Zellpro by Boomspace — Commerce Infrastructure for Growing Brands",
+  title: "Zellpro — Start your online store in minutes, from ₹499/month",
   description:
-    "Launch a customizable storefront, automate AWB dispatch with Shiprocket, Delhivery & DTDC, notify buyers from your WhatsApp Business, and bulk print labels.",
+    "Your own online store with product and policy pages, COD, Razorpay, Cashfree and UPI payments, Shiprocket, Delhivery & DTDC shipping, WhatsApp order updates and GST invoices. 14-day free trial.",
   icons: {
     icon: "/zellpro-mark.png",
   },

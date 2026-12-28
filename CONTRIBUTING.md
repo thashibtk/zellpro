@@ -101,7 +101,8 @@ npm run dev
 * Reference templates are tracked in:
   * `backend/.env.example`
   * `frontend/.env.local.example`
-* **Note on sandbox modes:** Without live `CASHFREE_*` keys or courier credentials, Cashfree runs in mock upgrade mode and Shiprocket/Delhivery/DTDC generate sandbox AWB codes locally (`DTDC_SANDBOX_MODE=True`).
+* **Note on sandbox modes:** Without live `CASHFREE_*` keys, Cashfree runs in mock upgrade mode. Each courier (Shiprocket/Delhivery/DTDC) generates fake test AWB codes until the merchant saves its credentials in Settings, then books real shipments (the Settings page shows a **Live**/**Test** badge). Set `COURIER_SANDBOX_MODE=True` to force test mode for every store (e.g. staging). `DTDC_SANDBOX_MODE` is the old name and is still honoured.
+* **Store checkout payments (`backend/apps/payments`):** each seller connects their *own* Razorpay / Cashfree account (keys encrypted at rest) or a UPI ID ("Pay via UPI & Notify") under **Settings → Payment Methods**. Online/UPI orders stay `pending` / `awaiting_payment` until the gateway confirms the payment (or the seller approves the UPI reference); only then is the order confirmed, WhatsApp sent and the courier auto-booked. Unpaid orders are cancelled after 2 hours by the `expire_unpaid_orders_task` Celery Beat job (stock is returned). Set `PUBLIC_API_BASE_URL` (HTTPS) in production so the webhook URLs sellers paste into Razorpay/Cashfree are correct. Use `rzp_test_` keys / Cashfree sandbox to test without real money.
 
 ---
 
@@ -144,7 +145,7 @@ npm run dev
 
 ## 5. Pending Production / Integration Tasks (Good Next Pickups)
 - Wire live **Cashfree Subscriptions** credentials in `backend/.env` and test webhook delivery (`/api/v1/billing/webhooks/cashfree/`).
-- Verify live AWB booking payloads against real **Shiprocket**, **Delhivery**, and **DTDC** merchant credentials (`DTDC_SANDBOX_MODE=False`).
+- Verify live AWB booking payloads against real **Shiprocket**, **Delhivery**, and **DTDC** merchant credentials (`COURIER_SANDBOX_MODE=False`, the default).
 - Test **Meta WhatsApp Cloud API** approved templates end-to-end from a merchant's WABA account.
 - Add storefront prepaid checkout gateway (Cashfree PG) alongside COD in `PublicStorefrontCheckoutView`.
 - Configure production deployment: **Vercel** for `frontend/` (with wildcard domain `*.zellpro.in`) and **VPS** (Gunicorn + Nginx + Postgres + Redis + Celery + `/media/`) for `backend/`.

@@ -40,6 +40,9 @@ class OrderSerializer(serializers.ModelSerializer):
     courier_name = serializers.SerializerMethodField()
     shipment_status = serializers.SerializerMethodField()
     tracking_history = serializers.SerializerMethodField()
+    payments = serializers.SerializerMethodField()
+    refunds = serializers.SerializerMethodField()
+    refundable_amount = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -55,13 +58,19 @@ class OrderSerializer(serializers.ModelSerializer):
             "shipping_pincode",
             "payment_method",
             "payment_status",
+            "payment_gateway",
             "cod_verified",
             "status",
             "subtotal",
             "tax_amount",
             "shipping_fee",
             "cod_fee",
+            "payment_fee",
             "total_amount",
+            "amount_refunded",
+            "refundable_amount",
+            "payments",
+            "refunds",
             "total_weight_grams",
             "notes",
             "items",
@@ -93,6 +102,44 @@ class OrderSerializer(serializers.ModelSerializer):
         shipment = getattr(obj, "shipment", None)
         return shipment.tracking_history if shipment else []
 
+    def get_payments(self, obj):
+        return [
+            {
+                "id": p.id,
+                "provider": p.provider,
+                "amount": str(p.amount),
+                "status": p.status,
+                "test_mode": p.test_mode,
+                "gateway_order_id": p.gateway_order_id,
+                "gateway_payment_id": p.gateway_payment_id,
+                "utr": p.utr,
+                "error": p.error,
+                "created_at": p.created_at.isoformat(),
+            }
+            for p in obj.payments.all()
+        ]
+
+    def get_refunds(self, obj):
+        return [
+            {
+                "id": r.id,
+                "provider": r.provider,
+                "amount": str(r.amount),
+                "status": r.status,
+                "reason": r.reason,
+                "gateway_refund_id": r.gateway_refund_id,
+                "error": r.error,
+                "created_by": r.created_by,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in obj.refunds.all()
+        ]
+
+    def get_refundable_amount(self, obj):
+        from apps.payments.logic import refundable_amount
+
+        return str(refundable_amount(obj))
+
 
 class CheckoutItemInputSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
@@ -109,14 +156,32 @@ class PublicCheckoutSerializer(serializers.Serializer):
     shipping_state = serializers.CharField(max_length=80)
     shipping_pincode = serializers.CharField(max_length=12)
     payment_method = serializers.ChoiceField(choices=[Order.PAYMENT_COD, Order.PAYMENT_PREPAID], default=Order.PAYMENT_COD)
+    # Preferred: "cod", "razorpay", "cashfree" or "upi_manual". If omitted, payment_method=COD means "cod".
+    payment_option = serializers.ChoiceField(
+        choices=["cod", "razorpay", "cashfree", "upi_manual"], required=False, allow_blank=True
+    )
     notes = serializers.CharField(required=False, allow_blank=True)
     items = CheckoutItemInputSerializer(many=True, min_length=1)
 
+    def validate(self, attrs):
+        option = attrs.get("payment_option") or ""
+        if not option:
+            if attrs.get("payment_method", Order.PAYMENT_COD) != Order.PAYMENT_COD:
+                raise serializers.ValidationError(
+                    {"payment_option": "Choose how to pay online (razorpay, cashfree or upi_manual)."}
+                )
+            option = "cod"
+        attrs["payment_option"] = option
+        attrs["payment_method"] = Order.PAYMENT_COD if option == "cod" else Order.PAYMENT_PREPAID
+        return attrs
+
     @transaction.atomic
     def create_order_for_store(self, store):
+        from apps.payments.logic import quote_payment_option
+        from apps.payments.services.base import PaymentGatewayError
+
         data = self.validated_data
-        if data["payment_method"] == Order.PAYMENT_COD and not store.cod_enabled:
-            raise serializers.ValidationError({"payment_method": "Cash on Delivery is disabled for this store."})
+        option = data["payment_option"]
 
         subtotal = Decimal("0.00")
         tax_total = Decimal("0.00")
@@ -175,8 +240,15 @@ class PublicCheckoutSerializer(serializers.Serializer):
             })
 
         shipping_fee = store.flat_shipping_fee or Decimal("0.00")
-        cod_fee = (store.cod_fee or Decimal("0.00")) if data["payment_method"] == Order.PAYMENT_COD else Decimal("0.00")
-        total_amount = subtotal + tax_total + shipping_fee + cod_fee
+        order_value = subtotal + tax_total + shipping_fee
+        try:
+            extra_charge, _cfg = quote_payment_option(store, option, order_value)
+        except PaymentGatewayError as exc:
+            raise serializers.ValidationError({"payment_option": str(exc)})
+        cod_fee = extra_charge if option == "cod" else Decimal("0.00")
+        payment_fee = Decimal("0.00") if option == "cod" else extra_charge
+        total_amount = order_value + cod_fee + payment_fee
+        is_cod = option == "cod"
 
         order = Order.objects.create(
             store=store,
@@ -189,12 +261,15 @@ class PublicCheckoutSerializer(serializers.Serializer):
             shipping_state=data["shipping_state"],
             shipping_pincode=data["shipping_pincode"],
             payment_method=data["payment_method"],
-            payment_status="cod_pending" if data["payment_method"] == Order.PAYMENT_COD else "paid",
-            status=Order.STATUS_CONFIRMED,
+            # Online/UPI orders stay "pending / awaiting payment" until the money is confirmed.
+            payment_status=Order.PAY_COD_PENDING if is_cod else Order.PAY_AWAITING,
+            payment_gateway="" if is_cod else option,
+            status=Order.STATUS_CONFIRMED if is_cod else Order.STATUS_PENDING,
             subtotal=subtotal,
             tax_amount=tax_total,
             shipping_fee=shipping_fee,
             cod_fee=cod_fee,
+            payment_fee=payment_fee,
             total_amount=total_amount,
             total_weight_grams=max(100, total_weight),
             notes=data.get("notes", ""),

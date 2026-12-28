@@ -1,21 +1,20 @@
 import json
 import uuid
 import requests
-from django.conf import settings
 from django.utils import timezone
-from apps.shipping.services.base import BaseCourierProvider
+from apps.shipping.services.base import BaseCourierProvider, CourierError
 
 
 class DelhiveryCourierProvider(BaseCourierProvider):
     provider_slug = "delhivery"
     display_name = "Delhivery"
     BASE_URL = "https://track.delhivery.com"
+    required_credential_keys = ("api_token",)
 
     def __init__(self, credentials: dict | None = None, config_settings: dict | None = None):
         super().__init__(credentials, config_settings)
         self.api_token = self.credentials.get("api_token", "")
         self.pickup_location = self.config_settings.get("pickup_location", "")
-        self.sandbox = getattr(settings, "DTDC_SANDBOX_MODE", True) or not self.api_token
 
     def book_consignment(self, order) -> dict:
         store = order.store
@@ -66,7 +65,8 @@ class DelhiveryCourierProvider(BaseCourierProvider):
         packages = data.get("packages", []) or []
         awb = packages[0].get("waybill", "") if packages else ""
         if not awb:
-            raise RuntimeError(f"Delhivery did not return a waybill: {data}")
+            remarks = (packages[0].get("remarks") if packages else None) or data.get("rmk") or data
+            raise CourierError(f"Delhivery did not return a waybill: {remarks}"[:400])
 
         return {
             "awb_number": awb,

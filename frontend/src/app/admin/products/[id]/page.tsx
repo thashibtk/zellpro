@@ -216,7 +216,15 @@ export default function AdminProductDetailPage() {
           </button>
           {store && (
             <Link
-              href={`/sites/${store.slug}#catalog`}
+              href={`/admin/builder/editor?page=${encodeURIComponent(`/products/${product.slug}`)}`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-[#162338] transition hover:border-[#162338]"
+            >
+              Preview in editor
+            </Link>
+          )}
+          {store && (
+            <Link
+              href={`/sites/${store.slug}/products/${product.slug}`}
               target="_blank"
               className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-[#162338] transition hover:border-[#162338]"
             >
